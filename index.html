@@ -366,7 +366,10 @@ const net=x=>x.cent-(x.typ==="aus"?back(x):given(x));
 const ships=(x,d=db)=>d.entries.filter(y=>y.vk===x.id);
 const isSale=x=>x.typ!=="um"&&(x.kat===VK||!!x.vk||!!x.versand);
 const profit=x=>net(x)-sumOf(ships(x),net);
-const saleSums=l=>{const f=(t,v)=>sumOf(l.filter(x=>isSale(x)&&x.typ===t&&!!x.vk===v),net),ein=f("ein",false),aus=f("aus",false),ver=f("aus",true);return{ein,aus,ver,gewinn:ein-aus-ver}};
+// Ist ein Verkauf einem Einkauf zugeordnet, zeigen beide hier trotzdem den vollen Betrag; der Gewinn ist derselbe
+const inner=x=>x.typ==="ein"?sumOf(x.zu.filter(z=>isSale(byId(z.aus))),z=>z.cent):sumOf(db.entries.filter(isSale),y=>sumOf(y.zu.filter(z=>z.aus===x.id),z=>z.cent));
+const rest=x=>`${x.zu.length?`nach ${eur(given(x))} Einkauf und Versand`:"nach Versand"} bleiben ${eur(profit(x))}`;
+const saleSums=l=>{const f=(t,v)=>sumOf(l.filter(x=>isSale(x)&&x.typ===t&&!!x.vk===v),x=>net(x)+inner(x)),ein=f("ein",false),aus=f("aus",false),ver=f("aus",true);return{ein,aus,ver,gewinn:ein-aus-ver}};
 const onCard=x=>x.typ==="aus"?x.cent:-x.cent;
 const inPeriod=p=>db.entries.filter(x=>x.karte&&periodFor(x)===p);
 const total=list=>sumOf(list,onCard);
@@ -442,7 +445,7 @@ function entryRow(x){
   if(!aus&&moved)info.append(make("small",net(x)?`${eur(net(x))} mehr, zählt als Einnahme`:"Ganz zugeordnet, zählt nicht als Einnahme"));
   if(x.vk){const t=byId(x.vk);info.append(make("small",`Versand für „${t.zweck}“ vom ${de(t.datum)}`))}
   const sent=ships(x);
-  if(sent.length)info.append(make("small",`Versand ${eur(sumOf(sent,net))}, ${x.zu.length?"nach Einkauf und Versand":"nach Versand"} bleiben ${eur(profit(x))}`));
+  if(sent.length)info.append(make("small",`Versand ${eur(sumOf(sent,net))}, ${rest(x)}`));
   else if(x.versand)info.append(make("small",x.versand==="offen"?"Versandkosten noch offen":"Ohne Versandkosten",x.versand==="offen"?"open":""));
   if(x.id.startsWith("r-"))info.append(make("small","Wiederkehrend, automatisch gebucht"));
   const sel=make("select");sel.setAttribute("aria-label",`Kategorie für ${x.zweck}`);fillKats(sel,x.typ,x.kat);
@@ -726,7 +729,7 @@ let shipping=null;
 function openShip(id){shipping=id;$("vSearch").value="";renderShip();$("vDlg").showModal()}
 function renderShip(){
   const x=byId(shipping),own=ships(x),q=norm($("vSearch").value);
-  say("vInfo",`${x.zweck}: ${eur(x.cent)} bekommen`+(own.length?`, ${eur(sumOf(own,net))} Versand, es bleiben ${eur(profit(x))}.`:", noch keine Versandkosten verlinkt."));
+  say("vInfo",`${x.zweck}: ${eur(x.cent)} bekommen`+(own.length?`, ${eur(sumOf(own,net))} Versand, ${rest(x)}.`:", noch keine Versandkosten verlinkt."));
   $("vNone").hidden=own.length>0||x.versand==="fertig";
   $("vLinked").replaceChildren(...own.map(y=>{const row=make("div",undefined,"link"),text=make("div",y.zweck);text.append(make("small",`${de(y.datum)}, ${eur(net(y))}`));row.append(text);
     button(row,"Lösen",()=>{if(change(d=>{byId(y.id,d).vk="";reopen(d,x.id)},"vInfo")){render();renderShip()}});return row}));
