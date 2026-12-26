@@ -45,9 +45,9 @@ form .chips.after{margin:14px 0 0}
 td select{min-height:36px;margin:0;padding:4px 8px;font-size:14px;width:auto;max-width:100%}
 td button[aria-pressed=true]{background:var(--soft);border-color:var(--acc);font-weight:600}
 td:first-child{white-space:nowrap}#byKat td:first-child{white-space:normal}
-.plus{color:var(--acc)}.minus{color:var(--err)}.open{color:var(--err)}
+.plus{color:var(--acc)}.minus{color:var(--err)}.um{color:var(--mute)}.open{color:var(--err)}
 dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflow:auto;padding:20px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px}dialog::backdrop{background:#0008}
-.link{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.link>div{flex:1 1 180px;overflow-wrap:anywhere}.link small{display:block;color:var(--mute)}.link input{width:110px;margin:0}
+.link{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.link>div{flex:1 1 180px;overflow-wrap:anywhere}.link small{display:block;color:var(--mute)}.link input[type=text]{width:110px;margin:0}
 </style>
 </head>
 <body><main>
@@ -62,6 +62,7 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 <div><span>Ausgaben</span><b id="mAus" class="minus"></b></div>
 <div><span>Einnahmen</span><b id="mEin" class="plus"></b></div>
 <div><span id="mLeftLabel"></span><b id="mLeft"></b></div>
+<div id="mSparBox"><span id="mSparLabel"></span><b id="mSpar"></b></div>
 </div>
 <p class="msg" id="mInfo"></p>
 </section>
@@ -80,17 +81,19 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 <section data-tab="alle karte">
 <h2 id="formTitle">Neuer Eintrag</h2>
 <form id="form" novalidate>
-<fieldset class="chips" aria-label="Art"><label class="chip"><input type="radio" name="typ" value="aus" id="typAus" checked>Ausgabe</label><label class="chip"><input type="radio" name="typ" value="ein" id="typEin">Einnahme</label></fieldset>
+<fieldset class="chips" aria-label="Art"><label class="chip"><input type="radio" name="typ" value="aus" id="typAus" checked>Ausgabe</label><label class="chip"><input type="radio" name="typ" value="ein" id="typEin">Einnahme</label><label class="chip"><input type="radio" name="typ" value="um" id="typUm">Umbuchung</label></fieldset>
 <p class="msg" id="linkInfo" style="margin:0 0 14px"></p>
 <div class="grid">
 <label>Betrag (€)<input type="text" inputmode="decimal" id="betrag" autocomplete="off" placeholder="0,00"></label>
-<label>Zweck<input type="text" id="zweck" list="zwecke" maxlength="80" autocomplete="off" placeholder="z. B. Wocheneinkauf"></label>
-<label><span id="partnerLabel"></span><input type="text" id="haendler" list="partner" maxlength="80" autocomplete="off"></label>
+<label class="fUmOn">Von Konto<select id="von"></select></label>
+<label class="fUmOn">Nach Konto<select id="nach"></select></label>
+<label><span id="zweckLabel">Zweck</span><input type="text" id="zweck" list="zwecke" maxlength="80" autocomplete="off" placeholder="z. B. Wocheneinkauf"></label>
+<label class="fUmOff"><span id="partnerLabel"></span><input type="text" id="haendler" list="partner" maxlength="80" autocomplete="off"></label>
 <label>Datum<input type="date" id="datum" min="2000-01-01" max="2099-12-31"></label>
-<label>Kategorie<select id="kat"></select></label>
+<label class="fUmOff">Kategorie<select id="kat"></select></label>
 </div>
 <datalist id="zwecke"></datalist><datalist id="partner"></datalist>
-<div class="chips after"><label class="chip"><input type="checkbox" id="karte"><span id="karteLabel"></span></label><label class="chip" id="auslageChip"><input type="checkbox" id="auslage">Ausgelegt, bekomme ich zurück</label></div>
+<div class="chips after"><label class="chip fUmOff"><input type="checkbox" id="karte"><span id="karteLabel"></span></label><label class="chip" id="auslageChip"><input type="checkbox" id="auslage">Ausgelegt, bekomme ich zurück</label></div>
 <div class="row"><button class="main" id="save">Speichern</button><button type="button" id="cancel" hidden>Abbrechen</button></div>
 </form>
 <p class="msg" id="formMsg" role="status"></p>
@@ -115,24 +118,26 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 
 <section data-tab="alle">
 <h2>Alle Monate</h2>
-<table class="cards"><thead><tr><th>Monat</th><th class="n">Ausgaben</th><th class="n">Einnahmen</th><th class="n">Übrig</th></tr></thead><tbody id="months"></tbody></table>
+<table class="cards"><thead><tr><th>Monat</th><th class="n">Ausgaben</th><th class="n">Einnahmen</th><th class="n">Übrig</th><th class="n">Zurückgelegt</th></tr></thead><tbody id="months"></tbody></table>
 <p class="hint">Was du zurückbekommst und zuordnest, wird von der Ausgabe abgezogen, und zwar in dem Monat, in dem du sie bezahlt hast. Frühere Monate können sich dadurch noch ändern. Bekommst du mehr zurück, zählt der Rest als Einnahme.</p>
-<p class="hint">Trag die monatliche Abbuchung der Kreditkarte und Bargeld vom Automaten nicht als Ausgabe ein. Die einzelnen Einkäufe zählen schon, sonst wäre alles doppelt.</p>
+<p class="hint">Trag die monatliche Abbuchung der Kreditkarte und Bargeld vom Automaten als „Umbuchung“ ein oder gar nicht, aber nicht als Ausgabe. Die einzelnen Einkäufe zählen schon, sonst wäre alles doppelt.</p>
 </section>
 
 <section data-tab="serie">
 <h2 id="rTitle">Neue wiederkehrende Zahlung</h2>
 <form id="rForm" novalidate>
-<fieldset class="chips" aria-label="Art"><label class="chip"><input type="radio" name="rTyp" value="aus" id="rAus" checked>Ausgabe</label><label class="chip"><input type="radio" name="rTyp" value="ein" id="rEin">Einnahme</label></fieldset>
+<fieldset class="chips" aria-label="Art"><label class="chip"><input type="radio" name="rTyp" value="aus" id="rAus" checked>Ausgabe</label><label class="chip"><input type="radio" name="rTyp" value="ein" id="rEin">Einnahme</label><label class="chip"><input type="radio" name="rTyp" value="um" id="rUm">Umbuchung</label></fieldset>
 <div class="grid">
 <label>Betrag (€)<input type="text" inputmode="decimal" id="rBetrag" autocomplete="off" placeholder="0,00"></label>
-<label>Zweck<input type="text" id="rZweck" maxlength="80" autocomplete="off" placeholder="z. B. Miete"></label>
-<label><span id="rPartnerLabel"></span><input type="text" id="rHaendler" maxlength="80" autocomplete="off"></label>
+<label class="rUmOn">Von Konto<select id="rVon"></select></label>
+<label class="rUmOn">Nach Konto<select id="rNach"></select></label>
+<label><span id="rZweckLabel">Zweck</span><input type="text" id="rZweck" maxlength="80" autocomplete="off" placeholder="z. B. Miete"></label>
+<label class="rUmOff"><span id="rPartnerLabel"></span><input type="text" id="rHaendler" maxlength="80" autocomplete="off"></label>
 <label>Tag im Monat (1–31)<input type="text" inputmode="numeric" id="rTag" autocomplete="off" placeholder="z. B. 1"></label>
 <label id="rAbBox">Erste Buchung<select id="rAb"></select></label>
-<label>Kategorie<select id="rKat"></select></label>
+<label class="rUmOff">Kategorie<select id="rKat"></select></label>
 </div>
-<div class="chips after"><label class="chip"><input type="checkbox" id="rKarte"><span id="rKarteLabel"></span></label></div>
+<div class="chips after"><label class="chip rUmOff"><input type="checkbox" id="rKarte"><span id="rKarteLabel"></span></label></div>
 <div class="row"><button class="main" id="rSave">Speichern</button><button type="button" id="rCancel" hidden>Abbrechen</button></div>
 </form>
 <p class="msg" id="rMsg" role="status"></p>
@@ -172,6 +177,14 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 </div><div class="row"><button class="main">Einstellungen speichern</button></div></form>
 <p class="msg" id="setMsg" role="status"></p>
 <p class="hint">Der Abrechnungstag ist der letzte Tag, der noch zur Abrechnung zählt, nicht der Tag der Abbuchung. Bei 31 gilt immer der letzte Tag des Monats. Ein neues Budget gilt ab der laufenden Abrechnung, frühere bleiben unverändert.</p>
+</section>
+
+<section data-tab="mehr">
+<h2>Konten für Umbuchungen</h2>
+<div id="konten"></div>
+<form class="row" id="kForm" novalidate><label>Neues Konto<input type="text" id="kName" maxlength="40" autocomplete="off" placeholder="z. B. Tagesgeld"></label><button class="main">Hinzufügen</button></form>
+<p class="msg" id="kMsg" role="status"></p>
+<p class="hint">Umbuchungen auf ein Sparkonto zählen als „zurückgelegt“, Umbuchungen von dort zurück werden abgezogen. Setzt du den Haken um, gilt das auch für frühere Monate. Ein kurzer Name reicht, trag keine Kontonummer ein.</p>
 </section>
 
 <section data-tab="mehr">
@@ -276,9 +289,12 @@ const isDate=s=>{if(typeof s!=="string"||!/^20\d\d-\d\d-\d\d$/.test(s))return fa
 const isObj=o=>!!o&&typeof o==="object"&&!Array.isArray(o);
 const okCents=c=>Number.isSafeInteger(c)&&c>=0;
 const validBase=x=>isObj(x)&&typeof x.id==="string"&&isDate(x.datum)&&typeof x.zweck==="string"&&typeof x.haendler==="string"&&Number.isSafeInteger(x.cent)&&x.cent!==0&&typeof x.ok==="boolean"&&(x.shift===0||x.shift===1);
-const validEntry=x=>validBase(x)&&x.cent>0&&(x.typ==="aus"||x.typ==="ein")&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
+const okTyp=x=>["aus","ein"].includes(x.typ)||x.typ==="um"&&!x.karte&&typeof x.von==="string"&&typeof x.nach==="string"&&x.von!==x.nach;
+const validKonto=k=>isObj(k)&&typeof k.id==="string"&&typeof k.name==="string"&&k.name.trim()!==""&&typeof k.spar==="boolean";
+const KONTEN=()=>[["giro","Girokonto"],["spar","Sparkonto"],["karte","Kreditkarte"],["bar","Bargeld"]].map(([id,name])=>({id,name,spar:id==="spar"}));
+const validEntry=x=>validBase(x)&&x.cent>0&&okTyp(x)&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
   &&["","offen","fertig"].includes(x.auslage)&&Array.isArray(x.zu)&&x.zu.every(z=>isObj(z)&&typeof z.aus==="string"&&Number.isSafeInteger(z.cent)&&z.cent>0)&&(x.typ==="ein"||!x.zu.length);
-const validSerie=x=>isObj(x)&&typeof x.id==="string"&&(x.typ==="aus"||x.typ==="ein")&&typeof x.zweck==="string"&&typeof x.haendler==="string"&&Number.isSafeInteger(x.cent)&&x.cent>0&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
+const validSerie=x=>isObj(x)&&typeof x.id==="string"&&okTyp(x)&&typeof x.zweck==="string"&&typeof x.haendler==="string"&&Number.isSafeInteger(x.cent)&&x.cent>0&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
   &&Number.isInteger(x.tag)&&x.tag>=1&&x.tag<=31&&typeof x.ab==="string"&&isPeriod(x.ab)&&x.ab>="2000-01"&&typeof x.pause==="boolean";
 // Keine Zuordnung darf ins Leere zeigen oder mehr verteilen, als da ist
 function validLinks(list){
@@ -293,14 +309,16 @@ function readDb(raw){
     ||!isObj(d.debits)||!Object.entries(d.debits).every(([k,v])=>isPeriod(k)&&okCents(v))
     ||!(d.closing===null||Number.isInteger(d.closing)&&d.closing>=1&&d.closing<=31)||!(d.saved===null||isDate(d.saved)))throw new Error("Format");
   const serien=d.serien??[];if(!Array.isArray(serien)||!serien.every(validSerie)||new Set(serien.map(x=>x.id)).size!==serien.length)throw new Error("Format");
+  const konten=d.konten??KONTEN(),ids=new Set(Array.isArray(konten)?konten.map(k=>isObj(k)&&k.id):[]);
+  if(!Array.isArray(konten)||!konten.every(validKonto)||ids.size!==konten.length||konten.length<2||![...list,...serien].every(x=>x.typ!=="um"||ids.has(x.von)&&ids.has(x.nach)))throw new Error("Format");
   // Gutschriften der ersten Version (negativer Betrag) werden zu Einnahmen auf der Karte
   const entries=!old?list:list.map(x=>{const typ=x.cent<0?"ein":"aus";return{id:x.id,typ,datum:x.datum,zweck:x.zweck,haendler:x.haendler,cent:Math.abs(x.cent),
     kat:typ==="ein"?"Rückzahlung & Erstattung":byWords(typ,x.zweck)||byWords(typ,x.haendler)||"Sonstiges",katFix:false,karte:true,ok:x.ok,shift:x.shift,auslage:"",zu:[]}});
-  return{app:KEY,closing:d.closing,budgets:d.budgets,debits:d.debits,entries,serien,saved:d.saved};
+  return{app:KEY,closing:d.closing,budgets:d.budgets,debits:d.debits,entries,serien,konten,saved:d.saved};
 }
 const NOSAVE="Nicht gespeichert: Der Browser lässt hier kein Speichern zu. Öffne die Seite über ihre Webadresse und nicht im privaten Modus.";
 const BROKEN="Die gespeicherten Daten sind nicht lesbar. Es wird nichts überschrieben. Lade bitte unter „Einstellungen“ eine Sicherung.";
-let db={app:KEY,closing:null,budgets:{},debits:{},entries:[],serien:[],saved:null},damaged=false,editing=null,linkTo=null,tab="alle";
+let db={app:KEY,closing:null,budgets:{},debits:{},entries:[],serien:[],konten:KONTEN(),saved:null},damaged=false,editing=null,linkTo=null,tab="alle";
 try{const raw=localStorage.getItem(KEY)??localStorage.getItem(OLD);if(raw)try{db=readDb(raw)}catch(e){damaged=true;say("loadMsg",BROKEN,true)}}catch(e){say("loadMsg",NOSAVE,true)}
 // Übernimmt eine Änderung nur, wenn sie auch wirklich gespeichert wurde
 function change(fn,msgId){
@@ -321,13 +339,17 @@ const net=x=>x.cent-(x.typ==="aus"?back(x):given(x));
 const onCard=x=>x.typ==="aus"?x.cent:-x.cent;
 const inPeriod=p=>db.entries.filter(x=>x.karte&&periodFor(x)===p);
 const total=list=>sumOf(list,onCard);
-const monthSums=m=>{const l=db.entries.filter(x=>x.datum.startsWith(m)),aus=sumOf(l.filter(x=>x.typ==="aus"),net),ein=sumOf(l.filter(x=>x.typ==="ein"),net);return{aus,ein,left:ein-aus}};
+const konto=id=>db.konten.find(k=>k.id===id);
+const typOf=x=>x.typ==="aus"?"minus":x.typ==="ein"?"plus":"um",sign=x=>x.typ==="aus"?"−":x.typ==="ein"?"+":"";
+const route=x=>`${konto(x.von).name} → ${konto(x.nach).name}`,label=x=>x.zweck||route(x);
+const saving=x=>x.typ==="um"?(konto(x.nach).spar-konto(x.von).spar)*x.cent:0;
+const monthSums=m=>{const l=db.entries.filter(x=>x.datum.startsWith(m)),aus=sumOf(l.filter(x=>x.typ==="aus"),net),ein=sumOf(l.filter(x=>x.typ==="ein"),net);return{aus,ein,left:ein-aus,spar:sumOf(l,saving)}};
 
 /* ---------- Anzeige ---------- */
 const newest=(a,b)=>b.datum.localeCompare(a.datum)||db.entries.indexOf(b)-db.entries.indexOf(a);
 const cellTo=tr=>(label,text,cls)=>{const c=make("td",text,cls);if(label)c.dataset.l=label;tr.append(c);return c};
 function button(box,text,fn){const b=make("button",text);b.onclick=fn;box.append(b);return b}
-function render(){renderAll();renderCard();renderSerien();
+function render(){renderAll();renderCard();renderSerien();renderKonten();syncForm();syncSerie();
   const uniq=f=>[...new Map(db.entries.filter(x=>x[f]).map(x=>[norm(x[f]),x[f]])).values()].sort((a,b)=>a.localeCompare(b,"de")).map(v=>{const o=make("option");o.value=v;return o});
   $("zwecke").replaceChildren(...uniq("zweck"));$("partner").replaceChildren(...uniq("haendler"));
   say("lastBackup",db.saved?`Letzte Sicherung: ${de(db.saved)}`:db.entries.length?"Noch keine Sicherung gespeichert.":"");
@@ -337,6 +359,7 @@ function renderAll(){
   $("monthTitle").textContent=monthName(month);
   $("mAus").textContent=eur(s.aus);$("mEin").textContent=eur(s.ein);
   $("mLeftLabel").textContent=s.left<0?"Mehr ausgegeben":"Übrig";$("mLeft").textContent=eur(Math.abs(s.left));$("mLeft").classList.toggle("err",s.left<0);
+  $("mSparBox").hidden=!s.spar;$("mSparLabel").textContent=s.spar<0?"Vom Ersparten geholt":"davon zurückgelegt";$("mSpar").textContent=eur(Math.abs(s.spar));
   const card=sumOf(aus.filter(x=>x.karte),net),returned=sumOf(aus,back),info=[];
   if(card)info.push(`Per Kreditkarte: ${eur(card)}.`);
   if(returned)info.push(`Schon abgezogen, weil zurückbekommen: ${eur(returned)}.`);
@@ -359,12 +382,17 @@ function renderAll(){
 
   const months=[...new Set([...db.entries.map(x=>x.datum.slice(0,7)),today().slice(0,7)])].sort().reverse();
   $("months").replaceChildren(...months.map(m=>{const t=monthSums(m),tr=make("tr"),cell=cellTo(tr);button(cell(""),monthName(m),()=>{goMonth(m);scrollTo(0,0)}).style.margin="0";
-    cell("Ausgaben",eur(t.aus),"n minus");cell("Einnahmen",eur(t.ein),"n plus");cell("Übrig",eur(t.left),"n"+(t.left<0?" err":""));return tr}));
+    cell("Ausgaben",eur(t.aus),"n minus");cell("Einnahmen",eur(t.ein),"n plus");cell("Übrig",eur(t.left),"n"+(t.left<0?" err":""));cell("Zurückgelegt",t.spar?eur(t.spar):"–","n");return tr}));
   showTab();
 }
 function entryRow(x){
   const tr=make("tr"),cell=cellTo(tr),aus=x.typ==="aus",moved=aus?back(x):given(x);
   cell("",de(x.datum));
+  if(x.typ==="um"){
+    const info=cell("",label(x));if(x.zweck)info.append(make("small",route(x)));if(x.id.startsWith("r-"))info.append(make("small","Wiederkehrend, automatisch gebucht"));
+    cell("","Umbuchung","um");cell("",eur(x.cent),"n um");
+    const act=cell("");button(act,"Ändern",()=>startEdit(x));button(act,"Löschen",()=>remove(x,"mMsg"));return tr;
+  }
   const info=cell("",x.zweck);if(x.haendler)info.append(make("small",x.haendler));
   if(aus){
     if(moved===x.cent)info.append(make("small","Ganz zurückbekommen"));
@@ -385,7 +413,7 @@ function entryRow(x){
 }
 function remove(x,msgId){
   const linked=x.typ==="aus"&&back(x)?" Die zugeordneten Rückzahlungen bleiben und zählen dann als normale Einnahme.":x.zu.length?" Die Ausgabe zählt dann wieder voll.":"";
-  if(!confirm(`${x.zweck}, ${eur(x.cent)} vom ${de(x.datum)} löschen?${linked}`))return;
+  if(!confirm(`${label(x)}, ${eur(x.cent)} vom ${de(x.datum)} löschen?${linked}`))return;
   if(change(d=>{d.entries=d.entries.filter(y=>y.id!==x.id);for(const y of d.entries)y.zu=y.zu.filter(z=>z.aus!==x.id)},msgId)){if(editing===x.id||linkTo===x.id)clearForm();render();say(msgId,"Eintrag gelöscht.")}
 }
 function renderCard(){
@@ -456,25 +484,33 @@ function fillKats(sel,typ,value,auto){
   const names=Object.keys(KATS[typ]);if(value&&!names.includes(value))names.push(value);
   sel.replaceChildren(...(auto?[""]:[]).concat(names).map(k=>{const o=make("option",k||`Automatisch: ${auto}`);o.value=k;return o}));sel.value=value;
 }
-const formTyp=()=>$("typEin").checked?"ein":"aus";
+const formTyp=()=>$("typUm").checked?"um":$("typEin").checked?"ein":"aus";
+// Behält eine gültige Auswahl, sonst vom ersten normalen Konto aufs erste Sparkonto
+function fillKonten(von,nach){
+  const keep=[$(von).value,$(nach).value],has=id=>db.konten.some(k=>k.id===id);
+  for(const id of[von,nach])$(id).replaceChildren(...db.konten.map(k=>{const o=make("option",k.name);o.value=k.id;return o}));
+  const a=has(keep[0])?keep[0]:(db.konten.find(k=>!k.spar)||db.konten[0]).id,rest=db.konten.filter(k=>k.id!==a);
+  $(von).value=a;$(nach).value=has(keep[1])?keep[1]:(rest.find(k=>k.spar)||rest[0]).id;
+}
+function showUm(cls,um){for(const e of document.querySelectorAll(`.${cls}UmOn`))e.hidden=!um;for(const e of document.querySelectorAll(`.${cls}UmOff`))e.hidden=um}
 function syncForm(){
   const typ=formTyp(),aus=typ==="aus",keep=$("kat").value;
   $("partnerLabel").textContent=aus?"Händler (freiwillig)":"Von wem (freiwillig)";
   $("karteLabel").textContent=aus?"Mit Kreditkarte bezahlt":"Gutschrift auf der Kreditkarte";
-  $("auslageChip").hidden=!aus;
-  fillKats($("kat"),typ,keep in KATS[typ]?keep:"",guess(typ,$("zweck").value,$("haendler").value));
+  $("auslageChip").hidden=!aus;showUm("f",typ==="um");fillKonten("von","nach");$("zweckLabel").textContent=typ==="um"?"Zweck (freiwillig)":"Zweck";
+  if(typ!=="um")fillKats($("kat"),typ,keep in KATS[typ]?keep:"",guess(typ,$("zweck").value,$("haendler").value));
 }
-for(const id of["zweck","haendler","typAus","typEin"])$(id).addEventListener("input",syncForm);
+for(const id of["zweck","haendler","typAus","typEin","typUm"])$(id).addEventListener("input",syncForm);
 function clearForm(){
-  editing=linkTo=null;$("form").reset();$("kat").value="";$("datum").value=today();$("karte").checked=tab==="karte";
+  editing=linkTo=null;$("form").reset();for(const id of["kat","von","nach"])$(id).value="";$("datum").value=today();$("karte").checked=tab==="karte";
   $("formTitle").textContent="Neuer Eintrag";$("save").textContent="Speichern";$("cancel").hidden=true;say("linkInfo","");syncForm();
 }
 $("cancel").onclick=()=>{clearForm();say("formMsg","")};
 function showForm(title,x){
   $("formTitle").textContent=title;$("cancel").hidden=false;say("formMsg","");
-  $("typAus").checked=x.typ==="aus";$("typEin").checked=x.typ==="ein";$("betrag").value=plain(x.cent);$("zweck").value=x.zweck;$("haendler").value=x.haendler;$("datum").value=x.datum;
+  $("typAus").checked=x.typ==="aus";$("typEin").checked=x.typ==="ein";$("typUm").checked=x.typ==="um";if(x.typ==="um"){$("von").value=x.von;$("nach").value=x.nach}$("betrag").value=plain(x.cent);$("zweck").value=x.zweck;$("haendler").value=x.haendler;$("datum").value=x.datum;
   $("karte").checked=x.karte;$("auslage").checked=x.auslage==="offen";
-  fillKats($("kat"),x.typ,x.katFix?x.kat:"","…");syncForm();
+  if(x.typ!=="um")fillKats($("kat"),x.typ,x.katFix?x.kat:"","…");syncForm();
   if(x.katFix)fillKats($("kat"),x.typ,x.kat,guess(x.typ,x.zweck,x.haendler));
   $("formTitle").scrollIntoView();$("betrag").focus({preventScroll:true});$("betrag").select();
 }
@@ -486,17 +522,18 @@ function startReturn(x){
 }
 $("form").onsubmit=e=>{
   e.preventDefault();
-  const typ=formTyp(),aus=typ==="aus",c=cents($("betrag").value),zweck=$("zweck").value.trim(),datum=$("datum").value,haendler=$("haendler").value.trim(),karte=$("karte").checked;
+  const typ=formTyp(),aus=typ==="aus",um=typ==="um",c=cents($("betrag").value),zweck=$("zweck").value.trim(),datum=$("datum").value,haendler=um?"":$("haendler").value.trim(),karte=!um&&$("karte").checked;
   const bad=(id,t)=>{say("formMsg",t,true);$(id).focus()};
   if(!c)return bad("betrag","Bitte einen Betrag über 0 eingeben, zum Beispiel 12,50.");
-  if(!zweck)return bad("zweck","Bitte einen Zweck eingeben.");
+  if(um&&$("von").value===$("nach").value)return bad("nach","Bitte zwei verschiedene Konten wählen.");
+  if(!zweck&&!um)return bad("zweck","Bitte einen Zweck eingeben.");
   if(!isDate(datum))return bad("datum","Bitte ein gültiges Datum eingeben.");
   const before=editing&&byId(editing),target=!before&&linkTo&&byId(linkTo),used=before?(before.typ==="aus"?back(before):given(before)):0;
   if(used&&before.typ!==typ)return bad("typAus","Dieser Eintrag ist mit einer Rückzahlung verbunden. Löse zuerst die Zuordnung, dann kannst du die Art ändern.");
   if(used>c)return bad("betrag",`Es sind schon ${eur(used)} zugeordnet. Der Betrag darf nicht kleiner sein, ändere sonst zuerst die Zuordnung.`);
-  if(target&&aus)return bad("typEin","Eine Rückzahlung muss eine Einnahme sein. Mit „Abbrechen“ kommst du zur normalen Eingabe.");
-  if(aus&&!before&&!karte&&/kreditkarten?\s*-?\s*(abrechnung|abbuchung)|geldautomat|bargeld|abhebung/i.test(zweck)&&!confirm("Das klingt nach einer Kartenabrechnung oder Bargeld vom Automaten. Trägst du die einzelnen Einkäufe auch ein, zählt das doppelt. Trotzdem speichern?"))return;
-  const katFix=$("kat").value!=="",data={typ,datum,zweck,haendler,cent:c,kat:$("kat").value||guess(typ,zweck,haendler),katFix,karte};let saved;
+  if(target&&typ!=="ein")return bad("typEin","Eine Rückzahlung muss eine Einnahme sein. Mit „Abbrechen“ kommst du zur normalen Eingabe.");
+  if(aus&&!before&&!karte&&/kreditkarten?\s*-?\s*(abrechnung|abbuchung)|geldautomat|bargeld|abhebung/i.test(zweck)&&!confirm("Das klingt nach einer Kartenabrechnung oder Bargeld vom Automaten. Trägst du die einzelnen Einkäufe auch ein, zählt das doppelt. Besser passt die Art „Umbuchung“. Trotzdem als Ausgabe speichern?"))return;
+  const katFix=!um&&$("kat").value!=="",data={typ,datum,zweck,haendler,cent:c,kat:um?"":$("kat").value||guess(typ,zweck,haendler),katFix,karte,von:um?$("von").value:"",nach:um?$("nach").value:""};let saved;
   if(!change(d=>{
     const old=before&&byId(editing,d);
     if(old){
@@ -510,9 +547,9 @@ $("form").onsubmit=e=>{
   },"formMsg"))return;
   const diff=target?c-(target.cent-back(target)+Math.min(c,saved.zu[0].cent)):0;
   clearForm();month=datum.slice(0,7);if(karte)view=periodFor(saved);say("listMsg","");say("mMsg","");render();
-  let t=`Gespeichert: ${zweck}, ${eur(c)}, ${saved.kat}.`;
+  let t=um?`Umbuchung gespeichert: ${eur(c)}, ${route(saved)}. Ausgaben und Einnahmen bleiben gleich.`:`Gespeichert: ${zweck}, ${eur(c)}, ${saved.kat}.`;
   if(target)t+=diff>0?` Du hast ${eur(diff)} mehr bekommen, das zählt als Einnahme.`:diff<0?` Es fehlen noch ${eur(-diff)}. Kommt nichts mehr, tippe unten auf „Erledigt, Rest zahle ich“.`:" Damit ist alles zurück.";
-  else if(tab==="karte")t+=karte?` Abrechnung ${monthName(view)}.`:" Nicht als Kreditkarte markiert, du findest es unter „Alle Ausgaben“.";
+  else if(tab==="karte"&&!um)t+=karte?` Abrechnung ${monthName(view)}.`:" Nicht als Kreditkarte markiert, du findest es unter „Alle Ausgaben“.";
   say("formMsg",t);
 };
 
@@ -527,57 +564,79 @@ function book(){
   const done=[];
   if(!change(d=>{for(const x of d.serien)while(due(x)){
     const id=`r-${x.id}-${x.ab}`;
-    if(!d.entries.some(y=>y.id===id)){const e={id,typ:x.typ,datum:dueDate(x.ab,x.tag),zweck:x.zweck,haendler:x.haendler,cent:x.cent,kat:x.katFix?x.kat:guess(x.typ,x.zweck,x.haendler),katFix:x.katFix,karte:x.karte,ok:false,shift:0,auslage:"",zu:[]};d.entries.push(e);done.push(e)}
+    if(!d.entries.some(y=>y.id===id)){const e={id,typ:x.typ,von:x.von||"",nach:x.nach||"",datum:dueDate(x.ab,x.tag),zweck:x.zweck,haendler:x.haendler,cent:x.cent,kat:x.katFix||x.typ==="um"?x.kat:guess(x.typ,x.zweck,x.haendler),katFix:x.katFix,karte:x.karte,ok:false,shift:0,auslage:"",zu:[]};d.entries.push(e);done.push(e)}
     x.ab=addMonth(x.ab,1)}},"bookMsg"))return;
   render();
-  if(done.length)say("bookMsg","Automatisch gebucht: "+done.slice(0,5).map(e=>`${e.zweck} ${e.typ==="aus"?"−":"+"}${eur(e.cent)} am ${de(e.datum)}`).join("; ")+(done.length>5?` und ${done.length-5} weitere`:"")+".");
+  if(done.length)say("bookMsg","Automatisch gebucht: "+done.slice(0,5).map(e=>`${label(e)} ${sign(e)}${eur(e.cent)} am ${de(e.datum)}`).join("; ")+(done.length>5?` und ${done.length-5} weitere`:"")+".");
 }
 function renderSerien(){
   const on=db.serien.filter(x=>!x.pause),part=t=>eur(sumOf(on.filter(x=>x.typ===t),x=>x.cent));
-  say("rSum",db.serien.length?`Pro Monat: ${part("aus")} Ausgaben und ${part("ein")} Einnahmen.`:"Noch nichts angelegt.");$("rList").hidden=!db.serien.length;
+  say("rSum",db.serien.length?`Pro Monat: ${part("aus")} Ausgaben und ${part("ein")} Einnahmen${on.some(x=>x.typ==="um")?`, dazu ${part("um")} Umbuchungen`:""}.`:"Noch nichts angelegt.");$("rList").hidden=!db.serien.length;
   $("rRows").replaceChildren(...[...db.serien].sort((a,b)=>a.tag-b.tag).map(x=>{
     const tr=make("tr"),cell=cellTo(tr),aus=x.typ==="aus",set=fn=>change(d=>fn(d.serien.find(y=>y.id===x.id)),"rMsg");
-    cell("",`am ${x.tag}.`);const info=cell("",x.zweck);if(x.haendler)info.append(make("small",x.haendler));info.append(make("small",x.kat+(x.karte?", Kreditkarte":"")));
-    cell("Nächste Buchung",x.pause?"pausiert":de(dueDate(x.ab,x.tag)));cell("",(aus?"−":"+")+eur(x.cent),"n "+(aus?"minus":"plus"));
+    cell("",`am ${x.tag}.`);const um=x.typ==="um",info=cell("",label(x));if(x.haendler)info.append(make("small",x.haendler));info.append(make("small",um?(x.zweck?"Umbuchung, "+route(x):"Umbuchung"):x.kat+(x.karte?", Kreditkarte":"")));
+    cell("Nächste Buchung",x.pause?"pausiert":de(dueDate(x.ab,x.tag)));cell("",sign(x)+eur(x.cent),"n "+typOf(x));
     const act=cell("");
     button(act,"Ändern",()=>{clearSerie();rEditing=x.id;$("rTitle").textContent="Wiederkehrende Zahlung ändern";$("rSave").textContent="Änderung speichern";$("rCancel").hidden=false;$("rAbBox").hidden=true;say("rMsg","");
-      $("rAus").checked=aus;$("rEin").checked=!aus;$("rBetrag").value=plain(x.cent);$("rZweck").value=x.zweck;$("rHaendler").value=x.haendler;$("rTag").value=x.tag;$("rKarte").checked=x.karte;
-      fillKats($("rKat"),x.typ,x.katFix?x.kat:"",guess(x.typ,x.zweck,x.haendler));syncSerie();$("rTitle").scrollIntoView();$("rBetrag").focus({preventScroll:true})});
+      $("rAus").checked=aus;$("rEin").checked=x.typ==="ein";$("rUm").checked=um;if(um){$("rVon").value=x.von;$("rNach").value=x.nach}$("rBetrag").value=plain(x.cent);$("rZweck").value=x.zweck;$("rHaendler").value=x.haendler;$("rTag").value=x.tag;$("rKarte").checked=x.karte;
+      if(!um)fillKats($("rKat"),x.typ,x.katFix?x.kat:"",guess(x.typ,x.zweck,x.haendler));syncSerie();$("rTitle").scrollIntoView();$("rBetrag").focus({preventScroll:true})});
     // Nach einer Pause geht es mit dem nächsten Termin weiter, die Pause wird nicht nachgebucht
-    button(act,x.pause?"Fortsetzen":"Pausieren",()=>{if(set(y=>{y.pause=!y.pause;const n=upcoming(y.tag);if(!y.pause&&y.ab<n)y.ab=n})){say("rMsg",`„${x.zweck}“ ${x.pause?"läuft wieder":"ist pausiert"}.`);render();book()}});
-    button(act,"Löschen",()=>{if(!confirm(`„${x.zweck}“ nicht mehr automatisch buchen? Schon gebuchte Einträge bleiben.`))return;if(change(d=>{d.serien=d.serien.filter(y=>y.id!==x.id)},"rMsg")){if(rEditing===x.id)clearSerie();render();say("rMsg","Wiederkehrende Zahlung gelöscht.")}});
+    button(act,x.pause?"Fortsetzen":"Pausieren",()=>{if(set(y=>{y.pause=!y.pause;const n=upcoming(y.tag);if(!y.pause&&y.ab<n)y.ab=n})){say("rMsg",`„${label(x)}“ ${x.pause?"läuft wieder":"ist pausiert"}.`);render();book()}});
+    button(act,"Löschen",()=>{if(!confirm(`„${label(x)}“ nicht mehr automatisch buchen? Schon gebuchte Einträge bleiben.`))return;if(change(d=>{d.serien=d.serien.filter(y=>y.id!==x.id)},"rMsg")){if(rEditing===x.id)clearSerie();render();say("rMsg","Wiederkehrende Zahlung gelöscht.")}});
     return tr}));
 }
 const dayIn=s=>/^(0?[1-9]|[12]\d|3[01])\.?$/.test(s.trim())?parseInt(s,10):null;
+const serieTyp=()=>$("rUm").checked?"um":$("rEin").checked?"ein":"aus";
 function syncSerie(){
-  const typ=$("rEin").checked?"ein":"aus",keep=$("rKat").value;
+  const typ=serieTyp(),keep=$("rKat").value;
   $("rPartnerLabel").textContent=typ==="aus"?"Empfänger (freiwillig)":"Von wem (freiwillig)";$("rKarteLabel").textContent=typ==="aus"?"Mit Kreditkarte bezahlt":"Gutschrift auf der Kreditkarte";
-  fillKats($("rKat"),typ,keep in KATS[typ]?keep:"",guess(typ,$("rZweck").value,$("rHaendler").value));
+  showUm("r",typ==="um");fillKonten("rVon","rNach");$("rZweckLabel").textContent=typ==="um"?"Zweck (freiwillig)":"Zweck";
+  if(typ!=="um")fillKats($("rKat"),typ,keep in KATS[typ]?keep:"",guess(typ,$("rZweck").value,$("rHaendler").value));
 }
 function syncStart(){
   const tag=dayIn($("rTag").value),m=today().slice(0,7);
   $("rAb").replaceChildren(...(tag?[m,addMonth(m,1)]:[]).map(p=>{const d=dueDate(p,tag),o=make("option",de(d)+(d<=today()?" (wird sofort gebucht)":""));o.value=p;return o}));
   if(tag)$("rAb").value=upcoming(tag);else{const o=make("option","Erst den Tag eingeben");o.value="";$("rAb").append(o)}
 }
-for(const id of["rZweck","rHaendler","rAus","rEin"])$(id).addEventListener("input",syncSerie);
+for(const id of["rZweck","rHaendler","rAus","rEin","rUm"])$(id).addEventListener("input",syncSerie);
 $("rTag").addEventListener("input",syncStart);
-function clearSerie(){rEditing=null;$("rForm").reset();$("rKat").value="";$("rTitle").textContent="Neue wiederkehrende Zahlung";$("rSave").textContent="Speichern";$("rCancel").hidden=true;$("rAbBox").hidden=false;syncSerie();syncStart()}
+function clearSerie(){rEditing=null;$("rForm").reset();for(const id of["rKat","rVon","rNach"])$(id).value="";$("rTitle").textContent="Neue wiederkehrende Zahlung";$("rSave").textContent="Speichern";$("rCancel").hidden=true;$("rAbBox").hidden=false;syncSerie();syncStart()}
 $("rCancel").onclick=()=>{clearSerie();say("rMsg","")};
 $("rForm").onsubmit=e=>{
   e.preventDefault();
-  const typ=$("rEin").checked?"ein":"aus",cent=cents($("rBetrag").value),zweck=$("rZweck").value.trim(),haendler=$("rHaendler").value.trim(),tag=dayIn($("rTag").value),fix=$("rKat").value;
+  const typ=serieTyp(),um=typ==="um",cent=cents($("rBetrag").value),zweck=$("rZweck").value.trim(),haendler=um?"":$("rHaendler").value.trim(),tag=dayIn($("rTag").value),fix=um?"":$("rKat").value;
   const bad=(id,t)=>{say("rMsg",t,true);$(id).focus()};
   if(!cent)return bad("rBetrag","Bitte einen Betrag über 0 eingeben, zum Beispiel 12,50.");
-  if(!zweck)return bad("rZweck","Bitte einen Zweck eingeben.");
+  if(um&&$("rVon").value===$("rNach").value)return bad("rNach","Bitte zwei verschiedene Konten wählen.");
+  if(!zweck&&!um)return bad("rZweck","Bitte einen Zweck eingeben.");
   if(!tag)return bad("rTag","Der Tag muss eine Zahl von 1 bis 31 sein.");
-  const data={typ,cent,zweck,haendler,tag,kat:fix||guess(typ,zweck,haendler),katFix:fix!=="",karte:$("rKarte").checked};let saved;
+  const data={typ,cent,zweck,haendler,tag,kat:um?"":fix||guess(typ,zweck,haendler),katFix:fix!=="",karte:!um&&$("rKarte").checked,von:um?$("rVon").value:"",nach:um?$("rNach").value:""};let saved;
   if(!change(d=>{const old=rEditing&&d.serien.find(x=>x.id===rEditing);
     if(old)saved=Object.assign(old,data);else d.serien.push(saved={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),...data,ab:$("rAb").value,pause:false})},"rMsg"))return;
   const id=saved.id;clearSerie();render();book();
-  const x=db.serien.find(y=>y.id===id);say("rMsg",`Gespeichert: ${zweck}, ${eur(cent)}. `+(x.pause?"Die Zahlung ist noch pausiert.":`Nächste Buchung am ${de(dueDate(x.ab,x.tag))}.`));
+  const x=db.serien.find(y=>y.id===id);say("rMsg",`Gespeichert: ${label(x)}, ${eur(cent)}. `+(x.pause?"Die Zahlung ist noch pausiert.":`Nächste Buchung am ${de(dueDate(x.ab,x.tag))}.`));
 };
 // Das Programm bleibt auf dem Handy oft tagelang im Hintergrund offen
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")book()});
+
+/* ---------- Konten für Umbuchungen ---------- */
+const kontoName=(name,self)=>{const n=name.trim();if(!n)return say("kMsg","Bitte einen Namen eingeben.",true),null;
+  if(db.konten.some(k=>k.id!==self&&norm(k.name)===norm(n)))return say("kMsg",`„${n}“ gibt es schon.`,true),null;return n};
+function renderKonten(){
+  $("konten").replaceChildren(...db.konten.map(k=>{
+    const row=make("div",undefined,"link"),box=make("div"),inp=make("input"),lab=make("label",undefined,"chip"),chk=make("input");
+    inp.type="text";inp.maxLength=40;inp.value=k.name;inp.style.width="100%";inp.setAttribute("aria-label",`Name von ${k.name}`);box.append(inp);
+    const set=fn=>change(d=>fn(d.konten.find(y=>y.id===k.id)),"kMsg");
+    inp.onchange=()=>{const n=kontoName(inp.value,k.id);if(n&&set(y=>{y.name=n})){say("kMsg","Name geändert.");render()}else inp.value=k.name};
+    chk.type="checkbox";chk.checked=k.spar;lab.append(chk,"Sparkonto");chk.onchange=()=>{if(set(y=>{y.spar=chk.checked})){say("kMsg",`„${k.name}“ zählt jetzt ${chk.checked?"":"nicht mehr "}als Sparkonto.`);render()}else chk.checked=k.spar};
+    row.append(box,lab);
+    button(row,"Löschen",()=>{
+      if([...db.entries,...db.serien].some(x=>x.typ==="um"&&(x.von===k.id||x.nach===k.id)))return say("kMsg",`„${k.name}“ wird in Umbuchungen benutzt und kann nicht gelöscht werden. Du kannst es umbenennen.`,true);
+      if(db.konten.length<3)return say("kMsg","Für Umbuchungen braucht es mindestens zwei Konten.",true);
+      if(change(d=>{d.konten=d.konten.filter(y=>y.id!==k.id)},"kMsg")){say("kMsg",`„${k.name}“ gelöscht.`);render()}});return row}));
+}
+$("kForm").onsubmit=e=>{e.preventDefault();const n=kontoName($("kName").value);
+  if(n&&change(d=>{d.konten.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:n,spar:false})},"kMsg")){$("kName").value="";say("kMsg",`„${n}“ hinzugefügt. Ist es ein Sparkonto, setz den Haken.`);render()}};
 
 /* ---------- Einnahme zuordnen ---------- */
 let linking=null;
@@ -636,14 +695,14 @@ $("file").onchange=async()=>{
   let d;try{d=readDb(await f.text())}catch(e){return say("backupMsg","Diese Datei ist keine lesbare Sicherung. Es wurde nichts geändert.",true)}
   if((db.entries.length||db.serien.length||damaged)&&!confirm(`Die Sicherung mit ${d.entries.length} Einträgen ersetzt alles, was hier gespeichert ist (${damaged?"nicht lesbar":db.entries.length+" Einträge"}). Fortfahren?`))return;
   try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){return say("backupMsg",NOSAVE,true)}
-  db=d;damaged=false;for(const id of["loadMsg","formMsg","listMsg","mMsg","setMsg","rMsg","bookMsg"])say(id,"");clearForm();clearSerie();view=periodOf(today());month=today().slice(0,7);showSettings();render();say("backupMsg",`Sicherung geladen: ${d.entries.length} Einträge.`);book();
+  db=d;damaged=false;for(const id of["loadMsg","formMsg","listMsg","mMsg","setMsg","kMsg","rMsg","bookMsg"])say(id,"");clearForm();clearSerie();view=periodOf(today());month=today().slice(0,7);showSettings();render();say("backupMsg",`Sicherung geladen: ${d.entries.length} Einträge.`);book();
 };
 $("csv").onclick=()=>{
   if(!db.entries.length)return say("backupMsg","Es gibt noch keine Einträge.",true);
   // Ein Apostroph davor verhindert, dass Excel Text als Formel ausführt
   const q=s=>`"${(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replace(/"/g,'""')}"`;
-  const lines=[...db.entries].sort((a,b)=>a.datum.localeCompare(b.datum)).map(x=>[de(x.datum),x.typ==="aus"?"Ausgabe":"Einnahme",q(x.zweck),q(x.haendler),q(x.kat),plain(x.cent),plain(x.cent-net(x)),plain(net(x)),x.karte?"ja":"nein",x.karte?periodFor(x):"",x.karte?(x.ok?"ja":"nein"):""].join(";"));
-  give(`kreditkarte-${today()}.csv`,"\ufeff"+["Datum;Art;Zweck;Händler/Von;Kategorie;Betrag;Zurückbekommen/Zugeordnet;Zählt;Kreditkarte;Abrechnung;Gefunden",...lines].join("\r\n"),"text/csv");
+  const lines=[...db.entries].sort((a,b)=>a.datum.localeCompare(b.datum)).map(x=>[de(x.datum),x.typ==="aus"?"Ausgabe":x.typ==="ein"?"Einnahme":"Umbuchung",q(x.zweck),q(x.haendler),q(x.kat),plain(x.cent),plain(x.cent-net(x)),plain(x.typ==="um"?0:net(x)),x.karte?"ja":"nein",x.karte?periodFor(x):"",x.karte?(x.ok?"ja":"nein"):"",x.typ==="um"?q(konto(x.von).name):"",x.typ==="um"?q(konto(x.nach).name):""].join(";"));
+  give(`kreditkarte-${today()}.csv`,"\ufeff"+["Datum;Art;Zweck;Händler/Von;Kategorie;Betrag;Zurückbekommen/Zugeordnet;Zählt;Kreditkarte;Abrechnung;Gefunden;Von Konto;Nach Konto",...lines].join("\r\n"),"text/csv");
 };
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 clearForm();clearSerie();showSettings();render();book();
