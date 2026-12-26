@@ -93,7 +93,7 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 <label class="fUmOff">Kategorie<select id="kat"></select></label>
 </div>
 <datalist id="zwecke"></datalist><datalist id="partner"></datalist>
-<div class="chips after"><label class="chip fUmOff"><input type="checkbox" id="karte"><span id="karteLabel"></span></label><label class="chip" id="auslageChip"><input type="checkbox" id="auslage">Ausgelegt, bekomme ich zurück</label></div>
+<div class="chips after"><label class="chip fUmOff"><input type="checkbox" id="karte"><span id="karteLabel"></span></label><label class="chip" id="auslageChip"><input type="checkbox" id="auslage">Ausgelegt, bekomme ich zurück</label><label class="chip" id="versandChip"><input type="checkbox" id="versand">Versand</label></div>
 <div class="row"><button class="main" id="save">Speichern</button><button type="button" id="cancel" hidden>Abbrechen</button></div>
 </form>
 <p class="msg" id="formMsg" role="status"></p>
@@ -102,6 +102,23 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 <section data-tab="alle" id="openBox">
 <h2>Noch zurückzubekommen</h2>
 <table class="cards"><thead><tr><th>Datum</th><th>Ausgelegt für</th><th class="n">Noch offen</th><th></th></tr></thead><tbody id="openRows"></tbody></table>
+</section>
+
+<section data-tab="alle" id="shipBox">
+<h2>Versandkosten noch offen</h2>
+<table class="cards"><thead><tr><th>Datum</th><th>Verkauft</th><th class="n">Erlös</th><th></th></tr></thead><tbody id="shipRows"></tbody></table>
+</section>
+
+<section data-tab="alle" id="vkBox">
+<h2 id="vkTitle"></h2>
+<div class="result" style="margin-top:0">
+<div><span>Verkauft</span><b id="vkEin" class="plus"></b></div>
+<div><span>Einkäufe</span><b id="vkAus" class="minus"></b></div>
+<div><span>Versand</span><b id="vkVersand" class="minus"></b></div>
+<div><span id="vkLabel"></span><b id="vkGewinn"></b></div>
+</div>
+<p class="msg" id="vkInfo"></p>
+<p class="hint">Jeder Betrag zählt in dem Monat, in dem er eingetragen ist. Ware, die du schon gekauft, aber noch nicht verkauft hast, senkt den Gewinn deshalb zunächst.</p>
 </section>
 
 <section data-tab="alle">
@@ -199,6 +216,10 @@ dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflo
 <dialog id="dlg" aria-labelledby="dlgTitle"><h2 id="dlgTitle">Einnahme zuordnen</h2><p class="msg" id="dlgInfo" role="status"></p><div id="dlgLinked"></div>
 <h3>Ausgabe auswählen</h3><label>Suchen<input type="text" id="dlgSearch" autocomplete="off"></label><div id="dlgList"></div>
 <div class="row"><button class="main" id="dlgClose">Fertig</button></div></dialog>
+<dialog id="vDlg" aria-labelledby="vTitle"><h2 id="vTitle">Versandkosten</h2><p class="msg" id="vInfo" role="status"></p><div id="vLinked"></div>
+<div class="row"><button class="main" id="vNew">Neu eintragen</button><button id="vNone">Ohne Versandkosten erledigt</button></div>
+<h3>Vorhandene Ausgabe verlinken</h3><label>Suchen<input type="text" id="vSearch" autocomplete="off"></label><div id="vList"></div>
+<div class="row"><button id="vClose">Schließen</button></div></dialog>
 <script>
 "use strict";
 // OLD ist der Speicher der ersten Version. Er wird nur gelesen, nie verändert.
@@ -221,6 +242,7 @@ const de=s=>s.split("-").reverse().join(".");
 const dayNo=s=>Date.parse(s+"T00:00:00Z")/864e5;
 
 /* ---------- Kategorien ---------- */
+const VK="Verkäufe";
 const KATS={
   aus:{
     "Lebensmittel":"lebensmittel supermarkt wocheneinkauf einkauf rewe edeka aldi lidl netto penny kaufland norma tegut globus hit bäcker bäckerei metzger metzgerei fleischerei wochenmarkt getränke obst gemüse alnatura denns brot",
@@ -239,11 +261,12 @@ const KATS={
     "Kinder & Haustiere":"kita kindergarten windeln spielzeug babysitter taschengeld tierarzt hundefutter katzenfutter tierfutter fressnapf",
     "Beruf & Bildung":"kurs seminar schulung weiterbildung fachbuch büromaterial schulbücher studium semesterbeitrag bewerbung",
     "Technik & Online":"amazon ebay media markt mediamarkt saturn laptop computer smartphone ladekabel drucker kopfhörer temu otto",
+    "Verkäufe":"wiederverkauf weiterverkauf wareneinkauf verkäufe versandkosten versandmaterial porto dhl hermes dpd gls",
     "Sonstiges":""},
   ein:{
     "Gehalt & Lohn":"gehalt lohn gehaltszahlung bonus weihnachtsgeld urlaubsgeld honorar trinkgeld nebenjob minijob rechnung",
     "Rückzahlung & Erstattung":"rückzahlung erstattung erstattet zurück ausgelegt auslage auslagen spesen reisekosten gutschrift retoure rückerstattung anteil pfand",
-    "Verkauf":"verkauf verkauft kleinanzeigen ebay vinted flohmarkt",
+    "Verkäufe":"verkauf verkäufe verkauft kleinanzeigen ebay vinted flohmarkt",
     "Staat & Leistungen":"kindergeld elterngeld steuererstattung steuerrückzahlung finanzamt wohngeld bafög rente arbeitslosengeld bürgergeld krankengeld",
     "Geschenk":"geschenk geburtstag geldgeschenk weihnachten",
     "Zinsen & Erträge":"zinsen dividende dividenden cashback mieteinnahme mieteinnahmen",
@@ -264,7 +287,7 @@ function byWords(typ,text){
 }
 // Eigene Korrekturen gehen vor, die jüngste zuerst; danach entscheiden die Wortlisten
 function guess(typ,zweck,partner){
-  const z=norm(zweck),h=norm(partner),own=db.entries.filter(x=>x.typ===typ&&x.katFix).reverse();
+  const z=norm(zweck),h=norm(partner),own=db.entries.filter(x=>x.typ===typ&&x.katFix&&!x.vk).reverse();
   const hit=(z&&own.find(x=>norm(x.zweck)===z&&norm(x.haendler)===h))||(h&&own.find(x=>norm(x.haendler)===h))||(z&&own.find(x=>norm(x.zweck)===z&&(!h||!x.haendler)));
   return hit?hit.kat:byWords(typ,zweck)||byWords(typ,partner)||"Sonstiges";
 }
@@ -293,11 +316,13 @@ const okTyp=x=>["aus","ein"].includes(x.typ)||x.typ==="um"&&!x.karte&&typeof x.v
 const validKonto=k=>isObj(k)&&typeof k.id==="string"&&typeof k.name==="string"&&k.name.trim()!==""&&typeof k.spar==="boolean";
 const KONTEN=()=>[["giro","Girokonto"],["spar","Sparkonto"],["karte","Kreditkarte"],["bar","Bargeld"]].map(([id,name])=>({id,name,spar:id==="spar"}));
 const validEntry=x=>validBase(x)&&x.cent>0&&okTyp(x)&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
-  &&["","offen","fertig"].includes(x.auslage)&&Array.isArray(x.zu)&&x.zu.every(z=>isObj(z)&&typeof z.aus==="string"&&Number.isSafeInteger(z.cent)&&z.cent>0)&&(x.typ==="ein"||!x.zu.length);
+  &&["","offen","fertig"].includes(x.auslage)&&Array.isArray(x.zu)&&x.zu.every(z=>isObj(z)&&typeof z.aus==="string"&&Number.isSafeInteger(z.cent)&&z.cent>0)&&(x.typ==="ein"||!x.zu.length)
+  &&(x.versand===undefined||["","offen","fertig"].includes(x.versand)&&(x.typ==="ein"||!x.versand))&&(x.vk===undefined||typeof x.vk==="string"&&(x.typ==="aus"||!x.vk));
 const validSerie=x=>isObj(x)&&typeof x.id==="string"&&okTyp(x)&&typeof x.zweck==="string"&&typeof x.haendler==="string"&&Number.isSafeInteger(x.cent)&&x.cent>0&&typeof x.kat==="string"&&typeof x.katFix==="boolean"&&typeof x.karte==="boolean"
   &&Number.isInteger(x.tag)&&x.tag>=1&&x.tag<=31&&typeof x.ab==="string"&&isPeriod(x.ab)&&x.ab>="2000-01"&&typeof x.pause==="boolean";
 // Keine Zuordnung darf ins Leere zeigen oder mehr verteilen, als da ist
 function validLinks(list){
+  const ein=new Set(list.filter(x=>x.typ==="ein").map(x=>x.id));if(list.some(x=>x.vk&&!ein.has(x.vk)))return false;
   const aus=new Map(list.filter(x=>x.typ==="aus").map(x=>[x.id,x.cent]));
   for(const x of list){let left=x.cent;for(const z of x.zu){if(!aus.has(z.aus))return false;left-=z.cent;aus.set(z.aus,aus.get(z.aus)-z.cent)}if(left<0)return false}
   return[...aus.values()].every(c=>c>=0);
@@ -314,11 +339,13 @@ function readDb(raw){
   // Gutschriften der ersten Version (negativer Betrag) werden zu Einnahmen auf der Karte
   const entries=!old?list:list.map(x=>{const typ=x.cent<0?"ein":"aus";return{id:x.id,typ,datum:x.datum,zweck:x.zweck,haendler:x.haendler,cent:Math.abs(x.cent),
     kat:typ==="ein"?"Rückzahlung & Erstattung":byWords(typ,x.zweck)||byWords(typ,x.haendler)||"Sonstiges",katFix:false,karte:true,ok:x.ok,shift:x.shift,auslage:"",zu:[]}});
+  // Diese Kategorie hieß früher anders
+  for(const x of[...entries,...serien])if(x.typ==="ein"&&x.kat==="Verkauf")x.kat=VK;
   return{app:KEY,closing:d.closing,budgets:d.budgets,debits:d.debits,entries,serien,konten,saved:d.saved};
 }
 const NOSAVE="Nicht gespeichert: Der Browser lässt hier kein Speichern zu. Öffne die Seite über ihre Webadresse und nicht im privaten Modus.";
 const BROKEN="Die gespeicherten Daten sind nicht lesbar. Es wird nichts überschrieben. Lade bitte unter „Einstellungen“ eine Sicherung.";
-let db={app:KEY,closing:null,budgets:{},debits:{},entries:[],serien:[],konten:KONTEN(),saved:null},damaged=false,editing=null,linkTo=null,tab="alle";
+let db={app:KEY,closing:null,budgets:{},debits:{},entries:[],serien:[],konten:KONTEN(),saved:null},damaged=false,editing=null,linkTo=null,shipTo=null,tab="alle";
 try{const raw=localStorage.getItem(KEY)??localStorage.getItem(OLD);if(raw)try{db=readDb(raw)}catch(e){damaged=true;say("loadMsg",BROKEN,true)}}catch(e){say("loadMsg",NOSAVE,true)}
 // Übernimmt eine Änderung nur, wenn sie auch wirklich gespeichert wurde
 function change(fn,msgId){
@@ -329,13 +356,17 @@ function change(fn,msgId){
 }
 const byId=(id,d=db)=>d.entries.find(x=>x.id===id);
 let view=periodOf(today()),month=today().slice(0,7);
-addEventListener("storage",e=>{if(e.key===KEY&&e.newValue)try{db=readDb(e.newValue);damaged=false;say("loadMsg","");if(editing&&!byId(editing)||linkTo&&!byId(linkTo))clearForm();if(rEditing&&!db.serien.some(x=>x.id===rEditing))clearSerie();if($("dlg").open)$("dlg").close();showSettings();render()}catch(_){}});
+addEventListener("storage",e=>{if(e.key===KEY&&e.newValue)try{db=readDb(e.newValue);damaged=false;say("loadMsg","");if(editing&&!byId(editing)||linkTo&&!byId(linkTo)||shipTo&&!byId(shipTo))clearForm();if($("vDlg").open)$("vDlg").close();if(rEditing&&!db.serien.some(x=>x.id===rEditing))clearSerie();if($("dlg").open)$("dlg").close();showSettings();render()}catch(_){}});
 
 /* ---------- Rechnen ---------- */
 const sumOf=(list,f)=>list.reduce((s,x)=>s+f(x),0);
 const given=x=>sumOf(x.zu,z=>z.cent);                                             // bei einer Einnahme schon zugeordnet
 const back=x=>sumOf(db.entries,y=>sumOf(y.zu.filter(z=>z.aus===x.id),z=>z.cent)); // für eine Ausgabe zurückbekommen
 const net=x=>x.cent-(x.typ==="aus"?back(x):given(x));
+const ships=(x,d=db)=>d.entries.filter(y=>y.vk===x.id);
+const isSale=x=>x.typ!=="um"&&(x.kat===VK||!!x.vk||!!x.versand);
+const profit=x=>net(x)-sumOf(ships(x),net);
+const saleSums=l=>{const f=(t,v)=>sumOf(l.filter(x=>isSale(x)&&x.typ===t&&!!x.vk===v),net),ein=f("ein",false),aus=f("aus",false),ver=f("aus",true);return{ein,aus,ver,gewinn:ein-aus-ver}};
 const onCard=x=>x.typ==="aus"?x.cent:-x.cent;
 const inPeriod=p=>db.entries.filter(x=>x.karte&&periodFor(x)===p);
 const total=list=>sumOf(list,onCard);
@@ -374,6 +405,15 @@ function renderAll(){
     button(act,"Geld zurück",()=>startReturn(x));
     button(act,"Erledigt, Rest zahle ich",()=>{if(change(d=>{byId(x.id,d).auslage="fertig"},"mMsg"))render()});return tr}));
 
+  const toShip=db.entries.filter(x=>x.versand==="offen").sort((a,b)=>-newest(a,b));$("shipBox").dataset.empty=toShip.length?"":"1";
+  $("shipRows").replaceChildren(...toShip.map(x=>{const tr=make("tr"),cell=cellTo(tr);cell("",de(x.datum));const c=cell("",x.zweck);if(x.haendler)c.append(make("small",x.haendler));cell("Erlös",eur(x.cent),"n plus");
+    const act=cell("");button(act,"Versandkosten eintragen",()=>startShip(x));button(act,"Vorhandene verlinken",()=>openShip(x.id));return tr}));
+  const all=db.entries.filter(isSale);$("vkBox").dataset.empty=all.length?"":"1";
+  const v=saleSums(list),g=saleSums(all);$("vkTitle").textContent=`Verkäufe im ${monthName(month)}`;
+  $("vkEin").textContent=eur(v.ein);$("vkAus").textContent=eur(v.aus);$("vkVersand").textContent=eur(v.ver);
+  $("vkLabel").textContent=v.gewinn<0?"Verlust":"Gewinn";$("vkGewinn").textContent=eur(Math.abs(v.gewinn));$("vkGewinn").classList.toggle("err",v.gewinn<0);
+  say("vkInfo",`Über alle Monate: ${eur(g.ein)} verkauft, ${eur(g.aus)} Einkäufe, ${eur(g.ver)} Versand, ${g.gewinn<0?"Verlust":"Gewinn"} ${eur(Math.abs(g.gewinn))}.`);
+
   $("mEmpty").hidden=list.length>0;$("mList").hidden=!list.length;
   $("mRows").replaceChildren(...list.map(entryRow));
   const by=new Map();for(const x of aus)by.set(x.kat,(by.get(x.kat)||0)+net(x));
@@ -400,21 +440,31 @@ function entryRow(x){
     if(x.auslage==="offen"&&net(x)>0)info.append(make("small",`Noch offen: ${eur(net(x))}`,"open"));
   }else for(const z of x.zu){const t=byId(z.aus);info.append(make("small",`${eur(z.cent)} für „${t.zweck}“ vom ${de(t.datum)}`))}
   if(!aus&&moved)info.append(make("small",net(x)?`${eur(net(x))} mehr, zählt als Einnahme`:"Ganz zugeordnet, zählt nicht als Einnahme"));
+  if(x.vk){const t=byId(x.vk);info.append(make("small",`Versand für „${t.zweck}“ vom ${de(t.datum)}`))}
+  const sent=ships(x);
+  if(sent.length)info.append(make("small",`Versand ${eur(sumOf(sent,net))}, ${x.zu.length?"nach Einkauf und Versand":"nach Versand"} bleiben ${eur(profit(x))}`));
+  else if(x.versand)info.append(make("small",x.versand==="offen"?"Versandkosten noch offen":"Ohne Versandkosten",x.versand==="offen"?"open":""));
   if(x.id.startsWith("r-"))info.append(make("small","Wiederkehrend, automatisch gebucht"));
   const sel=make("select");sel.setAttribute("aria-label",`Kategorie für ${x.zweck}`);fillKats(sel,x.typ,x.kat);
-  sel.onchange=()=>{const k=sel.value;if(change(d=>{Object.assign(byId(x.id,d),{kat:k,katFix:true})},"mMsg")){render();say("mMsg",`Gemerkt: „${x.haendler||x.zweck}“ gehört künftig zu „${k}“.`)}else sel.value=x.kat};
+  sel.onchange=()=>{const k=sel.value;if(change(d=>{const y=byId(x.id,d);y.kat=k;y.katFix=true;if(k!==VK&&!ships(y,d).length)y.versand=""},"mMsg")){render();say("mMsg",`Gemerkt: „${x.haendler||x.zweck}“ gehört künftig zu „${k}“.`)}else sel.value=x.kat};
   cell("").append(sel);cell("",(aus?"−":"+")+eur(x.cent),"n "+(aus?"minus":"plus"));
   const act=cell("");
   const card=button(act,x.karte?"✓ Kreditkarte":"Kreditkarte",()=>{if(change(d=>{Object.assign(byId(x.id,d),{karte:!x.karte,ok:false,shift:0})},"mMsg")){render();say("mMsg",`„${x.zweck}“ zählt ${x.karte?"nicht mehr zur Kreditkarte":"jetzt zur Kreditkarte, Abrechnung "+monthName(periodFor(byId(x.id)))}.`)}});
   card.setAttribute("aria-pressed",x.karte);
   if(aus&&net(x)>0)button(act,"Geld zurück",()=>startReturn(x));
+  if(!aus&&isSale(x)){
+    if(x.versand||sent.length)button(act,"Versandkosten",()=>openShip(x.id));
+    else button(act,"Versand",()=>{if(change(d=>{byId(x.id,d).versand="offen"},"mMsg")){render();say("mMsg",`„${x.zweck}“ steht jetzt unter „Versandkosten noch offen“.`)}});
+  }
   if(!aus)button(act,"Zuordnen",()=>openLinks(x.id));
   button(act,"Ändern",()=>startEdit(x));button(act,"Löschen",()=>remove(x,"mMsg"));return tr;
 }
+const reopen=(d,id)=>{const t=byId(id,d);if(!ships(t,d).length)t.versand="offen"};
 function remove(x,msgId){
   const linked=x.typ==="aus"&&back(x)?" Die zugeordneten Rückzahlungen bleiben und zählen dann als normale Einnahme.":x.zu.length?" Die Ausgabe zählt dann wieder voll.":"";
-  if(!confirm(`${label(x)}, ${eur(x.cent)} vom ${de(x.datum)} löschen?${linked}`))return;
-  if(change(d=>{d.entries=d.entries.filter(y=>y.id!==x.id);for(const y of d.entries)y.zu=y.zu.filter(z=>z.aus!==x.id)},msgId)){if(editing===x.id||linkTo===x.id)clearForm();render();say(msgId,"Eintrag gelöscht.")}
+  const post=x.vk?" Beim Verkauf sind die Versandkosten dann wieder offen.":ships(x).length?" Die Versandkosten bleiben als Ausgabe stehen.":"";
+  if(!confirm(`${label(x)}, ${eur(x.cent)} vom ${de(x.datum)} löschen?${linked}${post}`))return;
+  if(change(d=>{d.entries=d.entries.filter(y=>y.id!==x.id);for(const y of d.entries){y.zu=y.zu.filter(z=>z.aus!==x.id);if(y.vk===x.id)y.vk=""}if(x.vk)reopen(d,x.vk)},msgId)){if(editing===x.id||linkTo===x.id||shipTo===x.id)clearForm();render();say(msgId,"Eintrag gelöscht.")}
 }
 function renderCard(){
   const list=inPeriod(view).sort(newest),sum=total(list),debit=db.debits[view],known=debit!==undefined,spent=known?debit:sum,budget=budgetFor(view);
@@ -477,7 +527,7 @@ function showTab(){
   for(const s of document.querySelectorAll("[data-tab]"))s.hidden=!s.dataset.tab.split(" ").includes(tab)||s.dataset.empty==="1";
   for(const b of document.querySelectorAll("[data-go]"))b.setAttribute("aria-pressed",b.dataset.go===tab);
 }
-for(const b of document.querySelectorAll("[data-go]"))b.onclick=()=>{tab=b.dataset.go;if(!editing&&!linkTo&&!$("betrag").value&&!$("zweck").value)clearForm();say("formMsg","");showTab()};
+for(const b of document.querySelectorAll("[data-go]"))b.onclick=()=>{tab=b.dataset.go;if(!editing&&!linkTo&&!shipTo&&!$("betrag").value&&!$("zweck").value)clearForm();say("formMsg","");showTab()};
 
 /* ---------- Eingabe ---------- */
 function fillKats(sel,typ,value,auto){
@@ -499,17 +549,19 @@ function syncForm(){
   $("karteLabel").textContent=aus?"Mit Kreditkarte bezahlt":"Gutschrift auf der Kreditkarte";
   $("auslageChip").hidden=!aus;showUm("f",typ==="um");fillKonten("von","nach");$("zweckLabel").textContent=typ==="um"?"Zweck (freiwillig)":"Zweck";
   if(typ!=="um")fillKats($("kat"),typ,keep in KATS[typ]?keep:"",guess(typ,$("zweck").value,$("haendler").value));
+  $("versandChip").hidden=typ!=="ein"||formKat(typ)!==VK;
 }
-for(const id of["zweck","haendler","typAus","typEin","typUm"])$(id).addEventListener("input",syncForm);
+const formKat=typ=>$("kat").value||guess(typ,$("zweck").value,$("haendler").value);
+for(const id of["kat","zweck","haendler","typAus","typEin","typUm"])$(id).addEventListener("input",syncForm);
 function clearForm(){
-  editing=linkTo=null;$("form").reset();for(const id of["kat","von","nach"])$(id).value="";$("datum").value=today();$("karte").checked=tab==="karte";
+  editing=linkTo=shipTo=null;$("form").reset();for(const id of["kat","von","nach"])$(id).value="";$("datum").value=today();$("karte").checked=tab==="karte";
   $("formTitle").textContent="Neuer Eintrag";$("save").textContent="Speichern";$("cancel").hidden=true;say("linkInfo","");syncForm();
 }
 $("cancel").onclick=()=>{clearForm();say("formMsg","")};
 function showForm(title,x){
   $("formTitle").textContent=title;$("cancel").hidden=false;say("formMsg","");
-  $("typAus").checked=x.typ==="aus";$("typEin").checked=x.typ==="ein";$("typUm").checked=x.typ==="um";if(x.typ==="um"){$("von").value=x.von;$("nach").value=x.nach}$("betrag").value=plain(x.cent);$("zweck").value=x.zweck;$("haendler").value=x.haendler;$("datum").value=x.datum;
-  $("karte").checked=x.karte;$("auslage").checked=x.auslage==="offen";
+  $("typAus").checked=x.typ==="aus";$("typEin").checked=x.typ==="ein";$("typUm").checked=x.typ==="um";if(x.typ==="um"){$("von").value=x.von;$("nach").value=x.nach}$("betrag").value=x.cent?plain(x.cent):"";$("zweck").value=x.zweck;$("haendler").value=x.haendler;$("datum").value=x.datum;
+  $("karte").checked=x.karte;$("auslage").checked=x.auslage==="offen";$("versand").checked=!!x.versand;
   if(x.typ!=="um")fillKats($("kat"),x.typ,x.katFix?x.kat:"","…");syncForm();
   if(x.katFix)fillKats($("kat"),x.typ,x.kat,guess(x.typ,x.zweck,x.haendler));
   $("formTitle").scrollIntoView();$("betrag").focus({preventScroll:true});$("betrag").select();
@@ -520,6 +572,11 @@ function startReturn(x){
   showForm("Geld zurückbekommen",{typ:"ein",cent:net(x),zweck:`Rückzahlung: ${x.zweck}`.slice(0,80),haendler:"",datum:today(),karte:false,auslage:"",katFix:true,kat:"Rückzahlung & Erstattung"});
   say("linkInfo",`Für „${x.zweck}“ vom ${de(x.datum)}, noch ${eur(net(x))} nicht zurückbekommen. Trag ein, was du wirklich bekommen hast, auch wenn es mehr oder weniger ist.`);
 }
+function startShip(x){
+  clearForm();shipTo=x.id;
+  showForm("Versandkosten eintragen",{typ:"aus",cent:0,zweck:`Versand: ${x.zweck}`.slice(0,80),haendler:"",datum:today(),karte:false,auslage:"",katFix:true,kat:VK});
+  say("linkInfo",`Für den Verkauf „${x.zweck}“ vom ${de(x.datum)} über ${eur(x.cent)}.`);
+}
 $("form").onsubmit=e=>{
   e.preventDefault();
   const typ=formTyp(),aus=typ==="aus",um=typ==="um",c=cents($("betrag").value),zweck=$("zweck").value.trim(),datum=$("datum").value,haendler=um?"":$("haendler").value.trim(),karte=!um&&$("karte").checked;
@@ -528,8 +585,10 @@ $("form").onsubmit=e=>{
   if(um&&$("von").value===$("nach").value)return bad("nach","Bitte zwei verschiedene Konten wählen.");
   if(!zweck&&!um)return bad("zweck","Bitte einen Zweck eingeben.");
   if(!isDate(datum))return bad("datum","Bitte ein gültiges Datum eingeben.");
-  const before=editing&&byId(editing),target=!before&&linkTo&&byId(linkTo),used=before?(before.typ==="aus"?back(before):given(before)):0;
+  const before=editing&&byId(editing),target=!before&&linkTo&&byId(linkTo),sale=!before&&shipTo&&byId(shipTo),used=before?(before.typ==="aus"?back(before):given(before)):0;
   if(used&&before.typ!==typ)return bad("typAus","Dieser Eintrag ist mit einer Rückzahlung verbunden. Löse zuerst die Zuordnung, dann kannst du die Art ändern.");
+  if(before&&before.typ!==typ&&(before.vk||ships(before).length))return bad("typAus","Dieser Eintrag ist mit Versandkosten verbunden. Löse zuerst die Verbindung beim Verkauf, dann kannst du die Art ändern.");
+  if(sale&&!aus)return bad("typAus","Versandkosten müssen eine Ausgabe sein. Mit „Abbrechen“ kommst du zur normalen Eingabe.");
   if(used>c)return bad("betrag",`Es sind schon ${eur(used)} zugeordnet. Der Betrag darf nicht kleiner sein, ändere sonst zuerst die Zuordnung.`);
   if(target&&typ!=="ein")return bad("typEin","Eine Rückzahlung muss eine Einnahme sein. Mit „Abbrechen“ kommst du zur normalen Eingabe.");
   if(aus&&!before&&!karte&&/kreditkarten?\s*-?\s*(abrechnung|abbuchung)|geldautomat|bargeld|abhebung/i.test(zweck)&&!confirm("Das klingt nach einer Kartenabrechnung oder Bargeld vom Automaten. Trägst du die einzelnen Einkäufe auch ein, zählt das doppelt. Besser passt die Art „Umbuchung“. Trotzdem als Ausgabe speichern?"))return;
@@ -542,12 +601,16 @@ $("form").onsubmit=e=>{
       saved=Object.assign(old,data);
     }else d.entries.push(saved={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),...data,ok:false,shift:0,auslage:"",zu:target?[{aus:target.id,cent:Math.min(c,net(target))}]:[]});
     saved.auslage=!aus?"":$("auslage").checked?"offen":saved.auslage==="fertig"?"fertig":"";
+    saved.versand=typ!=="ein"?"":ships(saved,d).length?"fertig":saved.kat!==VK||!$("versand").checked?"":saved.versand||"offen";
+    if(sale){saved.vk=sale.id;byId(sale.id,d).versand="fertig"}
     // Kommt nur ein Teil zurück, bleibt der Rest offen, bis er als erledigt markiert wird
     if(target&&c<net(target)){const t=byId(target.id,d);if(t.auslage==="")t.auslage="offen"}
   },"formMsg"))return;
   const diff=target?c-(target.cent-back(target)+Math.min(c,saved.zu[0].cent)):0;
   clearForm();month=datum.slice(0,7);if(karte)view=periodFor(saved);say("listMsg","");say("mMsg","");render();
   let t=um?`Umbuchung gespeichert: ${eur(c)}, ${route(saved)}. Ausgaben und Einnahmen bleiben gleich.`:`Gespeichert: ${zweck}, ${eur(c)}, ${saved.kat}.`;
+  if(sale)t+=` Vom Verkauf „${sale.zweck}“ bleiben ${eur(profit(byId(sale.id)))}.`;
+  else if(saved.versand==="offen")t+=" Die Versandkosten kannst du später unter „Versandkosten noch offen“ eintragen.";
   if(target)t+=diff>0?` Du hast ${eur(diff)} mehr bekommen, das zählt als Einnahme.`:diff<0?` Es fehlen noch ${eur(-diff)}. Kommt nichts mehr, tippe unten auf „Erledigt, Rest zahle ich“.`:" Damit ist alles zurück.";
   else if(tab==="karte"&&!um)t+=karte?` Abrechnung ${monthName(view)}.`:" Nicht als Kreditkarte markiert, du findest es unter „Alle Ausgaben“.";
   say("formMsg",t);
@@ -654,10 +717,28 @@ function renderLinks(msg){
   $("dlgList").replaceChildren(...list.slice(0,20).map(y=>{
     const row=make("div",undefined,"link"),text=make("div",y.zweck);
     text.append(make("small",`${de(y.datum)}${y.haendler?", "+y.haendler:""}, ${eur(net(y))} nicht zurückbekommen${y.auslage==="offen"?" (ausgelegt)":""}`));row.append(text);
-    button(row,"Zuordnen",()=>{if(change(d=>{const t=byId(y.id,d);byId(x.id,d).zu.push({aus:y.id,cent:Math.min(free,net(y))});if(free<net(y)&&t.auslage==="")t.auslage="offen"},"dlgInfo")){renderLinks();render()}}).disabled=free<=0;return row}));
+    button(row,"Zuordnen",()=>{if(change(d=>{const t=byId(y.id,d);byId(x.id,d).zu.push({aus:y.id,cent:Math.min(free,net(y))});if(free<net(y)&&t.auslage===""&&!isSale(x))t.auslage="offen"},"dlgInfo")){renderLinks();render()}}).disabled=free<=0;return row}));
   if(!list.length)$("dlgList").append(make("p","Keine passende Ausgabe gefunden.","msg"));
   else if(list.length>20)$("dlgList").append(make("p",`${list.length-20} weitere. Nutze die Suche.`,"msg"));
 }
+/* ---------- Versandkosten mit einem Verkauf verbinden ---------- */
+let shipping=null;
+function openShip(id){shipping=id;$("vSearch").value="";renderShip();$("vDlg").showModal()}
+function renderShip(){
+  const x=byId(shipping),own=ships(x),q=norm($("vSearch").value);
+  say("vInfo",`${x.zweck}: ${eur(x.cent)} bekommen`+(own.length?`, ${eur(sumOf(own,net))} Versand, es bleiben ${eur(profit(x))}.`:", noch keine Versandkosten verlinkt."));
+  $("vNone").hidden=own.length>0||x.versand==="fertig";
+  $("vLinked").replaceChildren(...own.map(y=>{const row=make("div",undefined,"link"),text=make("div",y.zweck);text.append(make("small",`${de(y.datum)}, ${eur(net(y))}`));row.append(text);
+    button(row,"Lösen",()=>{if(change(d=>{byId(y.id,d).vk="";reopen(d,x.id)},"vInfo")){render();renderShip()}});return row}));
+  const list=db.entries.filter(y=>y.typ==="aus"&&!y.vk&&(!q||norm(`${y.zweck} ${y.haendler} ${plain(y.cent)} ${de(y.datum)}`).includes(q))).sort((a,b)=>(b.kat===VK)-(a.kat===VK)||newest(a,b));
+  $("vList").replaceChildren(...list.slice(0,20).map(y=>{const row=make("div",undefined,"link"),text=make("div",y.zweck);text.append(make("small",`${de(y.datum)}${y.haendler?", "+y.haendler:""}, ${eur(net(y))}, ${y.kat}`));row.append(text);
+    button(row,"Verlinken",()=>{if(change(d=>{Object.assign(byId(y.id,d),{vk:x.id,kat:VK,katFix:true});byId(x.id,d).versand="fertig"},"vInfo")){render();renderShip()}});return row}));
+  if(!list.length)$("vList").append(make("p","Keine passende Ausgabe gefunden.","msg"));
+  else if(list.length>20)$("vList").append(make("p",`${list.length-20} weitere. Nutze die Suche.`,"msg"));
+}
+$("vSearch").oninput=()=>renderShip();$("vClose").onclick=()=>$("vDlg").close();
+$("vNew").onclick=()=>{$("vDlg").close();startShip(byId(shipping))};
+$("vNone").onclick=()=>{if(change(d=>{byId(shipping,d).versand="fertig"},"vInfo")){$("vDlg").close();render()}};
 $("dlgSearch").oninput=()=>renderLinks();$("dlgClose").onclick=()=>$("dlg").close();
 
 $("debitForm").onsubmit=e=>{
@@ -701,8 +782,8 @@ $("csv").onclick=()=>{
   if(!db.entries.length)return say("backupMsg","Es gibt noch keine Einträge.",true);
   // Ein Apostroph davor verhindert, dass Excel Text als Formel ausführt
   const q=s=>`"${(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replace(/"/g,'""')}"`;
-  const lines=[...db.entries].sort((a,b)=>a.datum.localeCompare(b.datum)).map(x=>[de(x.datum),x.typ==="aus"?"Ausgabe":x.typ==="ein"?"Einnahme":"Umbuchung",q(x.zweck),q(x.haendler),q(x.kat),plain(x.cent),plain(x.cent-net(x)),plain(x.typ==="um"?0:net(x)),x.karte?"ja":"nein",x.karte?periodFor(x):"",x.karte?(x.ok?"ja":"nein"):"",x.typ==="um"?q(konto(x.von).name):"",x.typ==="um"?q(konto(x.nach).name):""].join(";"));
-  give(`kreditkarte-${today()}.csv`,"\ufeff"+["Datum;Art;Zweck;Händler/Von;Kategorie;Betrag;Zurückbekommen/Zugeordnet;Zählt;Kreditkarte;Abrechnung;Gefunden;Von Konto;Nach Konto",...lines].join("\r\n"),"text/csv");
+  const lines=[...db.entries].sort((a,b)=>a.datum.localeCompare(b.datum)).map(x=>[de(x.datum),x.typ==="aus"?"Ausgabe":x.typ==="ein"?"Einnahme":"Umbuchung",q(x.zweck),q(x.haendler),q(x.kat),plain(x.cent),plain(x.cent-net(x)),plain(x.typ==="um"?0:net(x)),x.karte?"ja":"nein",x.karte?periodFor(x):"",x.karte?(x.ok?"ja":"nein"):"",x.typ==="um"?q(konto(x.von).name):"",x.typ==="um"?q(konto(x.nach).name):"",x.vk?q(byId(x.vk).zweck):"",ships(x).length?plain(sumOf(ships(x),net)):""].join(";"));
+  give(`kreditkarte-${today()}.csv`,"\ufeff"+["Datum;Art;Zweck;Händler/Von;Kategorie;Betrag;Zurückbekommen/Zugeordnet;Zählt;Kreditkarte;Abrechnung;Gefunden;Von Konto;Nach Konto;Versand für Verkauf;Versandkosten",...lines].join("\r\n"),"text/csv");
 };
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 clearForm();clearSerie();showSettings();render();book();
