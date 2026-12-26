@@ -1,0 +1,3 @@
+# Sicherungen enthalten private Zahlungen und gehören nicht ins Repository
+kreditkarte-*.json
+kreditkarte-*.csv
